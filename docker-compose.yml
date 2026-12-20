@@ -1,0 +1,82 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: src/Gateway/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - orders
+      - payments
+
+  orders:
+    build:
+      context: .
+      dockerfile: src/Orders/Dockerfile
+    environment:
+      ConnectionStrings__Database: Host=orders-db;Database=orders;Username=orders;Password=orders-dev
+      Rabbit__Uri: amqp://market:market-dev@rabbitmq:5672/
+    depends_on:
+      orders-db:
+        condition: service_healthy
+    restart: on-failure
+
+  payments:
+    build:
+      context: .
+      dockerfile: src/Payments/Dockerfile
+    environment:
+      ConnectionStrings__Database: Host=payments-db;Database=payments;Username=payments;Password=payments-dev
+      Rabbit__Uri: amqp://market:market-dev@rabbitmq:5672/
+    depends_on:
+      payments-db:
+        condition: service_healthy
+    restart: on-failure
+
+  orders-db:
+    image: postgres:17.12-trixie
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders-dev
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U orders -d orders"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  payments-db:
+    image: postgres:17.12-trixie
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: payments-dev
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U payments -d payments"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.3.9-management
+    hostname: rabbitmq
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  orders-data:
+  payments-data:
+  rabbit-data:

@@ -1,0 +1,123 @@
+{
+  "users": [
+    {
+      "name": "market",
+      "password_hash": "VllTSBNrdIdh/nzuiENe42DGtool0xXj1iiaD0RwLWzwTjTG",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": [
+        "administrator"
+      ]
+    }
+  ],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "market",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "queues": [
+    {
+      "name": "payment.requests",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "payment.requests.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "classic"
+      }
+    },
+    {
+      "name": "payment.results",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "payment.results.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "classic"
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "payment.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "payment.dlx",
+      "vhost": "/",
+      "destination": "payment.requests.dlq",
+      "destination_type": "queue",
+      "routing_key": "requests.failed",
+      "arguments": {}
+    },
+    {
+      "source": "payment.dlx",
+      "vhost": "/",
+      "destination": "payment.results.dlq",
+      "destination_type": "queue",
+      "routing_key": "results.failed",
+      "arguments": {}
+    }
+  ],
+  "policies": [
+    {
+      "vhost": "/",
+      "name": "requests-dlq",
+      "pattern": "^payment[.]requests$",
+      "apply-to": "quorum_queues",
+      "priority": 1,
+      "definition": {
+        "dead-letter-routing-key": "requests.failed",
+        "dead-letter-exchange": "payment.dlx",
+        "dead-letter-strategy": "at-least-once",
+        "overflow": "reject-publish",
+        "delivery-limit": 20
+      }
+    },
+    {
+      "vhost": "/",
+      "name": "results-dlq",
+      "pattern": "^payment[.]results$",
+      "apply-to": "quorum_queues",
+      "priority": 1,
+      "definition": {
+        "dead-letter-routing-key": "results.failed",
+        "dead-letter-exchange": "payment.dlx",
+        "dead-letter-strategy": "at-least-once",
+        "overflow": "reject-publish",
+        "delivery-limit": 20
+      }
+    }
+  ]
+}

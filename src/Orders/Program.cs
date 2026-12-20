@@ -1,0 +1,21 @@
+using Contracts;
+using Orders.Application;
+using Orders.Infrastructure;
+using Orders.Web;
+using Shared;
+
+var builder = WebApplication.CreateBuilder(args.FirstOrDefault() == "replay" ? Array.Empty<string>() : args);
+builder.Services.AddRequestValidation();
+builder.Services.AddDatabase(builder.Configuration, typeof(Program).Assembly);
+builder.Services.AddMessaging(MessageTypes.Results, MessageTypes.Requests);
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IOrderRepository, OrderRepository>();
+builder.Services.AddScoped<IResultReceiptRepository, ResultReceiptRepository>();
+builder.Services.AddScoped<IMessageHandler, ResultHandler>();
+builder.Services.AddRecovery();
+await using var app = builder.Build();
+app.UseDatabaseErrors();
+await app.Services.GetRequiredService<IDatabaseMigrator>().Migrate(CancellationToken.None);
+if (await RecoveryCommand.TryRun(app.Services, args)) return;
+app.MapOrders();
+app.Run();

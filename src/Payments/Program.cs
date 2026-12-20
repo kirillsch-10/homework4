@@ -1,0 +1,26 @@
+using Contracts;
+using Payments.Application;
+using Payments.Infrastructure;
+using Payments.Web;
+using Shared;
+
+var builder = WebApplication.CreateBuilder(args.FirstOrDefault() is "replay" or "release" or "replace" ? Array.Empty<string>() : args);
+builder.Services.AddRequestValidation();
+builder.Services.AddDatabase(builder.Configuration, typeof(Program).Assembly);
+builder.Services.AddMessaging(MessageTypes.Requests, MessageTypes.Results);
+builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IAccountRepository, AccountRepository>();
+builder.Services.AddScoped<IInboxRepository, InboxRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IMessageHandler, InboxHandler>();
+builder.Services.AddScoped<IPaymentProcessor, PaymentProcessor>();
+builder.Services.AddHostedService<InboxWorker>();
+builder.Services.AddRecovery();
+builder.Services.AddScoped<IQuarantineService, QuarantineService>();
+await using var app = builder.Build();
+app.UseDatabaseErrors();
+await app.Services.GetRequiredService<IDatabaseMigrator>().Migrate(CancellationToken.None);
+if (await RecoveryCommand.TryRun(app.Services, args)) return;
+if (await QuarantineCommand.TryRun(app.Services, args)) return;
+app.MapAccounts();
+app.Run();

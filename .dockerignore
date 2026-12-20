@@ -1,0 +1,7 @@
+**/bin
+**/obj
+.git
+tests
+*.md
+*.zip
+postman.json
